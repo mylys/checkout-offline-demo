@@ -1,8 +1,8 @@
-import {sign as signBody, verifySign} from './gateway.js?v=2.3.0';
-import {makeActions, validateRows, identity} from './order-actions.js?v=2.3.0';
-import {createMerchants} from './merchants.js?v=2.3.0';
-import * as profiles from './profile-config.js?v=2.3.0';
-import {newWorkbook, decode, checkArchive as checkZip, ipVersion} from './workbook.js?v=2.3.0';
+import {sign as signBody, verifySign} from './gateway.js?v=2.4.0';
+import {makeActions, validateRows, identity} from './order-actions.js?v=2.4.0';
+import {createMerchants} from './merchants.js?v=2.4.0';
+import * as profiles from './profile-config.js?v=2.4.0';
+import {newWorkbook, decode, checkArchive as checkZip, ipVersion} from './workbook.js?v=2.4.0';
 const {currencies:CURRENCIES,rows:DEFAULT_ROWS,compileRows,validateSelection} = globalThis.CheckoutOptions;
 const ENVS = ['production','sandbox'];
 const MAX_UPLOAD = 1024 * 1024;
@@ -208,7 +208,7 @@ async function prepareMemoryWorker() {
   if (!navigator.serviceWorker) return null;
   let registrationTimer;
   try {
-    const url = new URL('./merchant-memory.js?v=2.3.0',import.meta.url);
+    const url = new URL('./merchant-memory.js?v=2.4.0',import.meta.url);
     const scope = new URL('./merchant-memory/',import.meta.url).href;
     const load = navigator.serviceWorker.getRegistration(scope).then(current =>
       current?.active?.scriptURL === url.href ? current : navigator.serviceWorker.register(url,{scope}));

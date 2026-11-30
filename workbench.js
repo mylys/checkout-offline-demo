@@ -1,5 +1,5 @@
-import {api,post,download} from './browser-api.js?v=2.3.0';
-import {geographicPresets,productionPresets} from './profile-config.js?v=2.3.0';
+import {api,post,download} from './browser-api.js?v=2.4.0';
+import {geographicPresets,productionPresets} from './profile-config.js?v=2.4.0';
 let currentEnv = 'production';
 let currentMode = 'redirect';
 let config = null;
@@ -977,7 +977,7 @@ function mountSdkFrame(payload, request, generation) {
   if (generation !== sessionGeneration) return Promise.resolve();
   const frame = document.createElement('iframe');
   frame.className = 'sdk-checkout-frame'; frame.title = `${request.mode === 'onepage' ? 'OnePage' : request.mode === 'elements' ? 'Element SDK' : '内嵌收银台'}支付组件`;
-  frame.src = './sdk-host.html?v=2.3.0'; frame.referrerPolicy = 'no-referrer';
+  frame.src = './sdk-host.html?v=2.4.0'; frame.referrerPolicy = 'no-referrer';
   frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');
   frame.setAttribute('allow', 'payment *');
   const channel = crypto.randomUUID();
