@@ -111,6 +111,14 @@ dialog>.panel-head,.config-panel>.panel-head{padding:0 0 16px;margin-bottom:16px
 .transaction-merchant { min-width: 0; }
 .transaction-merchant label { display: flex; align-items: baseline; gap: 8px; }
 #merchantCount { font-size: 12px; color: var(--muted); font-weight: 400; }
+.config-panel .remember-mode {
+  display:flex; flex-direction:row; align-items:center; gap:12px; min-height:48px;
+  margin:0 0 12px; cursor:pointer; font-size:.875rem; color:var(--ink);
+}
+.remember-mode input { flex:none; width:18px; height:18px; margin:0; accent-color:var(--teal); }
+.remember-mode input:focus-visible { outline:2px solid var(--teal); outline-offset:3px; }
+.remember-mode small { display:block; margin-top:3px; font-size:.8125rem; color:var(--ink); font-weight:400; }
+.remember-mode:active { background:var(--wash); }
 .config-panel .restore-mode { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; }
 .restore-mode input { flex: none; width: 16px; height: 16px; margin: 0; }
 

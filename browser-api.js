@@ -1,8 +1,9 @@
-import {sign as signBody, verifySign} from './gateway.js?v=2.4.0';
-import {makeActions, validateRows, identity} from './order-actions.js?v=2.4.0';
-import {createMerchants} from './merchants.js?v=2.4.0';
-import * as profiles from './profile-config.js?v=2.4.0';
-import {newWorkbook, decode, checkArchive as checkZip, ipVersion} from './workbook.js?v=2.4.0';
+import {sign as signBody, verifySign} from './gateway.js?v=2.5.0';
+import {makeActions, validateRows, identity} from './order-actions.js?v=2.5.0';
+import {createMerchantCache} from './merchant-cache.js?v=2.5.0';
+import {createMerchants} from './merchants.js?v=2.5.0';
+import * as profiles from './profile-config.js?v=2.5.0';
+import {newWorkbook, decode, checkArchive as checkZip, ipVersion} from './workbook.js?v=2.5.0';
 const {currencies:CURRENCIES,rows:DEFAULT_ROWS,compileRows,validateSelection} = globalThis.CheckoutOptions;
 const ENVS = ['production','sandbox'];
 const MAX_UPLOAD = 1024 * 1024;
@@ -199,19 +200,19 @@ function useEnvironment(env) {
 }
 const merchants = createMerchants(state,fail);
 // Only a random, single-use handoff ticket crosses the navigation in sessionStorage.
-// Merchant rows stay in JS memory, including during the brief refresh handoff.
+// Memory-only sessions use the worker for a brief refresh handoff.
 const handoffKey = namespace + 'navigation.v1';
 const documentTicket = crypto.randomUUID();
+const handoffScope = new URL('./merchant-memory/',import.meta.url).href;
 let memoryWorker;
 async function prepareMemoryWorker() {
   if (memoryWorker?.state === 'activated') return memoryWorker;
   if (!navigator.serviceWorker) return null;
   let registrationTimer;
   try {
-    const url = new URL('./merchant-memory.js?v=2.4.0',import.meta.url);
-    const scope = new URL('./merchant-memory/',import.meta.url).href;
-    const load = navigator.serviceWorker.getRegistration(scope).then(current =>
-      current?.active?.scriptURL === url.href ? current : navigator.serviceWorker.register(url,{scope}));
+    const url = new URL('./merchant-memory.js?v=2.5.0',import.meta.url);
+    const load = navigator.serviceWorker.getRegistration(handoffScope).then(current =>
+      current?.active?.scriptURL === url.href ? current : navigator.serviceWorker.register(url,{scope:handoffScope}));
     // Merchant imports also work when the worker script is slow or unavailable.
     const registration = await Promise.race([load,new Promise(resolve => { registrationTimer = setTimeout(() => resolve(null),2500); })]);
     if (!registration) return null;
@@ -235,7 +236,12 @@ async function resumeMerchants() {
     sessionStorage.removeItem(handoffKey);
   } catch { return; }
   if (!ticket || !/^[0-9a-f-]{36}$/.test(ticket)) return;
-  const worker = await prepareMemoryWorker();
+  // A refresh during rollout must take the ticket from the worker that actually parked it.
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration(handoffScope);
+    if (registration?.scope === handoffScope) memoryWorker = registration.active;
+  } catch {}
+  const worker = memoryWorker || await prepareMemoryWorker();
   if (!worker) return;
   const channel = new MessageChannel();
   const snapshot = await new Promise(resolve => {
@@ -247,7 +253,18 @@ async function resumeMerchants() {
   channel.port1.close();
   if (snapshot) merchants.commit(snapshot.merchants,snapshot.selected);
 }
-await resumeMerchants();
+const merchantCache = createMerchantCache();
+async function loadMerchants() {
+  const saved = await merchantCache.restore();
+  if (saved) {
+    merchants.commit(saved.merchants, saved.selected);
+    useEnvironment(saved.env);
+    try { sessionStorage.removeItem(handoffKey); } catch {}
+  } else if (!merchantCache.damaged) {
+    await resumeMerchants();
+  }
+}
+await loadMerchants();
 const activePrepays = new Set();
 const profileHelpers = {fail,minor,checkUrl,checkZip};
 const profileSaved = readSetting('profiles.v2');
@@ -275,13 +292,42 @@ function savePaymentConfig(input) {
   return { rows, version };
 }
 const publicCredential = cred => ({accId:mask(cred.accId),clientId:mask(cred.clientId),configured:Boolean(cred.accId && cred.clientId && cred.salt)});
-const publicConfig = () => ({ sessionMerchants:true, env:state.env, environments:ENVS, credentials:Object.fromEntries(ENVS.map(env => [env,{...publicCredential(merchants.active(env)),endpoint:endpoint(env)}])), merchants:Object.fromEntries(ENVS.map(env => [env,state.merchants[env].map(row => ({id:row.id,remark:row.credentials.remark || '',...publicCredential(row.credentials)}))])), selectedMerchantIds:{...state.selectedMerchantIds} });
-function rememberMerchants() {
+const publicConfig = () => ({
+  sessionMerchants:true, env:state.env, environments:ENVS,
+  rememberMerchants:merchantCache.enabled, cacheDamaged:merchantCache.damaged, cacheWarning:merchantCache.warning,
+  credentials:Object.fromEntries(ENVS.map(env => [env,{...publicCredential(merchants.active(env)),endpoint:endpoint(env)}])),
+  merchants:Object.fromEntries(ENVS.map(env => [env,state.merchants[env].map(row => ({
+    id:row.id, remark:row.credentials.remark || '', ...publicCredential(row.credentials)
+  }))])),
+  selectedMerchantIds:{...state.selectedMerchantIds}
+});
+function rememberMerchantChoices() {
   const choices = {...readSetting('merchant-choice.v1')};
   for (const env of ENVS) if (state.selectedMerchantIds[env]) choices[env] = state.selectedMerchantIds[env];
   try { storeSetting('merchant-choice.v1',choices); } catch {}
 }
-function selectMerchant(input) { merchants.select(input); rememberMerchants(); return publicConfig(); }
+function snapshot(env = state.env, rows = state.merchants, selected = state.selectedMerchantIds) {
+  return {env, merchants:rows, selected};
+}
+async function setRememberMerchants(enabled) {
+  if (typeof enabled !== 'boolean') fail('请指定是否记住本机商户');
+  if (enabled) {
+    await merchantCache.save(snapshot());
+  } else {
+    await merchantCache.remove();
+    if (ENVS.some(env => state.merchants[env].length)) await prepareMemoryWorker();
+  }
+  return publicConfig();
+}
+async function selectMerchant({env,merchantId}) {
+  if (typeof merchantId !== 'string' || !merchantId) fail('选择商户必须提供 merchantId');
+  const row = merchants.resolve(env,merchantId);
+  const selected = {...state.selectedMerchantIds,[env]:row.id};
+  if (merchantCache.enabled) await merchantCache.save(snapshot(state.env, state.merchants, selected));
+  merchants.commit(state.merchants, selected);
+  rememberMerchantChoices();
+  return publicConfig();
+}
 
 function saveOrders(next) {
   const clean = next.slice(0,1000).map(safeOrder);
@@ -347,9 +393,10 @@ async function importWorkbook(input, strategy = 'file') {
     for (const env of next.importedEnvironments) {
       if (!state.merchants[env].length && next.merchants[env].some(row => row.id === remembered?.[env])) next.selected[env] = remembered[env];
     }
+    if (merchantCache.enabled) await merchantCache.save(snapshot(targetEnv, next.merchants, next.selected));
     merchants.commit(next.merchants,next.selected);
-    rememberMerchants();
-    await prepareMemoryWorker();
+    rememberMerchantChoices();
+    if (!merchantCache.enabled) await prepareMemoryWorker();
   }
   useEnvironment(targetEnv);
   return { ...publicConfig(), order, importedEnvironments:next.importedEnvironments, importSummary:next.importSummary };
@@ -544,7 +591,7 @@ function clearSession() {
 }
 window.addEventListener('pagehide',event => {
   if (superseded) return;
-  if (ENVS.some(env => state.merchants[env].length)) {
+  if (!merchantCache.enabled && ENVS.some(env => state.merchants[env].length)) {
     try {
       sessionStorage.setItem(handoffKey,documentTicket);
       memoryWorker?.postMessage({type:'park',ticket:documentTicket,snapshot:{merchants:state.merchants,selected:state.selectedMerchantIds}});
@@ -572,10 +619,14 @@ window.addEventListener('pageshow',event => {
 export async function post(path,input) {
   switch (path) {
     case '/api/env':
+      environment(input.env);
+      if (merchantCache.enabled && input.env !== state.env) await merchantCache.save(snapshot(input.env));
       useEnvironment(input.env);
       return publicConfig();
     case '/api/config/select': return selectMerchant(input);
+    case '/api/config/remember': return setRememberMerchants(input.enabled);
     case '/api/config/clear':
+      if (merchantCache.enabled || merchantCache.damaged) await merchantCache.remove();
       clearSession();
       try { sessionStorage.removeItem(namespace + 'merchant-choice.v1'); } catch {}
       return publicConfig();

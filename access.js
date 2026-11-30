@@ -17,7 +17,7 @@ let expiryTimer;
 
 function accessConfig() {
   if (!pendingConfig) pendingConfig = (async () => {
-    const response = await fetch('./access-password.json?v=2.4.0', {cache:'no-cache'});
+    const response = await fetch('./access-password.json?v=2.5.0', {cache:'no-cache'});
     if (!response.ok) throw new Error('无法读取访问配置');
     const data = await response.json();
     const verificationKey = await crypto.subtle.importKey('jwk', data.publicKey,
@@ -91,7 +91,7 @@ async function enter(proof) {
   document.body.inert = true;
   document.body.setAttribute('aria-busy','true');
   try {
-    const {loadPage} = await import('./entry.js?v=2.4.0');
+    const {loadPage} = await import('./entry.js?v=2.5.0');
     await loadPage();
   } catch {
     showGate();

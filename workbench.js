@@ -1,5 +1,5 @@
-import {api,post,download} from './browser-api.js?v=2.4.0';
-import {geographicPresets,productionPresets} from './profile-config.js?v=2.4.0';
+import {api,post,download} from './browser-api.js?v=2.5.0';
+import {geographicPresets,productionPresets} from './profile-config.js?v=2.5.0';
 let currentEnv = 'production';
 let currentMode = 'redirect';
 let config = null;
@@ -576,7 +576,7 @@ function renderMerchantOptions() {
 async function openConfigDialog() {
   if (busy) return;
   closeEnvMenu();
-  $('configMessage').textContent = '';
+  $('configMessage').textContent = config?.cacheWarning || '';
   $('configDialog').showModal();
 }
 $('envMenuToggle').onclick = () => { const open = $('envMenu').hidden; $('envMenu').hidden = !open; $('envMenuToggle').setAttribute('aria-expanded', String(open)); };
@@ -804,7 +804,10 @@ function renderConfig() {
   const sessionOnly = config?.sessionMerchants === true;
   $('sessionImportNotice').hidden = !sessionOnly || item?.configured === true;
   $('sessionImport').disabled = busy;
-  $('clearMerchants').disabled = busy || orderActionBusy || !config || !Object.values(config.merchants).some(rows => rows.length);
+  $('rememberMerchants').checked = Boolean(config?.rememberMerchants);
+  $('rememberMerchants').disabled = busy || !config || config.cacheDamaged;
+  $('clearMerchants').disabled = busy || orderActionBusy || !config ||
+    (!config.rememberMerchants && !config.cacheDamaged && !Object.values(config.merchants).some(rows => rows.length));
   $('applyProductionDefaults').hidden = currentEnv !== 'production';
   renderProfileSelectors();
   $('generateAddress').disabled = (currentEnv === 'production') || busy;
@@ -977,7 +980,7 @@ function mountSdkFrame(payload, request, generation) {
   if (generation !== sessionGeneration) return Promise.resolve();
   const frame = document.createElement('iframe');
   frame.className = 'sdk-checkout-frame'; frame.title = `${request.mode === 'onepage' ? 'OnePage' : request.mode === 'elements' ? 'Element SDK' : '内嵌收银台'}支付组件`;
-  frame.src = './sdk-host.html?v=2.4.0'; frame.referrerPolicy = 'no-referrer';
+  frame.src = './sdk-host.html?v=2.5.0'; frame.referrerPolicy = 'no-referrer';
   frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');
   frame.setAttribute('allow', 'payment *');
   const channel = crypto.randomUUID();
@@ -1312,12 +1315,27 @@ $('validationList').onclick = event => {
   field.focus(); field.scrollIntoView({behavior:'smooth', block:'center'});
 };
 $('downloadTemplate').onclick = () => downloadFile('/api/template.xlsx', 'configMessage');
+$('rememberMerchants').onchange = async event => {
+  const enabled = event.target.checked;
+  busy = true; renderConfig();
+  event.target.checked = enabled;
+  try {
+    config = await post('/api/config/remember', {enabled});
+    $('configMessage').textContent = enabled ? '已开启。下次进入会自动载入本机商户。' : '已删除本机副本。本页商户仍可使用。';
+  } catch (error) { showError(error); }
+  finally { busy = false; renderConfig(); }
+};
 $('clearMerchants').onclick = async () => {
-  if (busy || orderActionBusy || !await confirmLocalAction('清空本页两个环境的全部商户和密钥？再次交易需重新导入。')) return;
+  const saved = config?.rememberMerchants || config?.cacheDamaged;
+  const prompt = saved ? '清空本页和本机缓存中两个环境的全部商户及密钥？下次需重新导入。' : '清空本页两个环境的全部商户及密钥？';
+  if (busy || orderActionBusy || !await confirmLocalAction(prompt)) return;
   clearCheckoutSession();
-  config = await post('/api/config/clear', {});
-  renderConfig();
-  $('configMessage').textContent = '本页商户及密钥已清空。';
+  busy = true; renderConfig();
+  try {
+    config = await post('/api/config/clear', {});
+    $('configMessage').textContent = saved ? '本页商户及本机缓存已清空。' : '本页商户及密钥已清空。';
+  } catch (error) { showError(error); }
+  finally { busy = false; renderConfig(); }
 };
 $('downloadPaymentTemplate').onclick = () => downloadFile('/api/payment-config/template', 'paymentConfigMessage');
 $('excelInput').onchange = async event => {
@@ -1496,6 +1514,7 @@ updateRequired();
 if (new URLSearchParams(location.search).has('result')) showError(new Error('已从收银台返回；回跳不代表付款成功，请通过服务端通知或查询确认最终状态。'));
 try {
   await refresh();
+  if (config.cacheWarning) showError(new Error(config.cacheWarning));
   if (!restoreDraft()) fillInitialProductionRoute();
   draftReady = true;
   if (!$('shopperIP').value) fetchPublicIP();

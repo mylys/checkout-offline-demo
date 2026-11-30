@@ -1,4 +1,4 @@
-import {ipVersion, newWorkbook, decode} from './workbook.js?v=2.4.0';
+import {ipVersion, newWorkbook, decode} from './workbook.js?v=2.5.0';
 const { countries, currencies, rows: defaultRows, compileRows } = globalThis.CheckoutOptions;
 const BASE = ['id','name','country','paymentMethod','currency','synthetic'];
 const SHEETS = {

@@ -1,4 +1,4 @@
-import {sha256} from './gateway.js?v=2.4.0';
+import {sha256} from './gateway.js?v=2.5.0';
 const ENVS = ['production', 'sandbox'];
 const empty = () => ({ accId:'', clientId:'', salt:'' });
 const blankMerchant = credentials => !['accId','clientId','salt','remark'].some(key => credentials[key]);
@@ -20,11 +20,6 @@ export function createMerchants(state,fail) {
   }
   function commit(merchants, selectedMerchantIds) {
     state.merchants = merchants; state.selectedMerchantIds = selectedMerchantIds;
-  }
-  function select({env,merchantId}) {
-    if (typeof merchantId !== 'string' || !merchantId) fail('选择商户必须提供 merchantId');
-    const row = resolve(env,merchantId);
-    commit(state.merchants,{...state.selectedMerchantIds,[env]:row.id});
   }
   async function importRows(rows, strategy) {
     const merchants = structuredClone(state.merchants), selected = {...state.selectedMerchantIds}, groups = new Map(), duplicateRows = [];
@@ -87,5 +82,5 @@ export function createMerchants(state,fail) {
     if (matches.length !== 1) fail('原订单商户身份缺失、已变化或存在歧义，禁止操作',409);
     return matches[0];
   }
-  return {resolve,commit,select,importRows,forOrder,active,clear};
+  return {resolve,commit,importRows,forOrder,active,clear};
 }
