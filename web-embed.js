@@ -5,14 +5,15 @@
   function report(type) { parent.postMessage({checkoutEmbed:type}, parentOrigin); }
   channel.port1.onmessage = event => {
     channel.port1.close();
-    const {token,env} = event.data || {};
+    const {token,env,site = 'fra'} = event.data || {};
     if (!['production','sandbox'].includes(env) || typeof token !== 'string' || !token) return;
     const cashier = document.getElementById('cashier');
     cashier.addEventListener('ready', () => report('ready'));
     cashier.addEventListener('error', () => report('error'));
     const script = document.createElement('script');
     script.type = 'module';
-    script.src = 'https://payssr-cdn.pingpongx.com/production-fra/acquirer-checkout-web/' + (env === 'sandbox' ? 'sandbox/' : '') + 'pp-checkout.js';
+    try { script.src = globalThis.CheckoutSites.routeFor(env,site).embedded; }
+    catch { report('error'); return; }
     script.onload = () => {
       const sdk = window.PingPong?.Checkout;
       if (!sdk) { report('error'); return; }

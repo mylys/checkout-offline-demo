@@ -38,17 +38,10 @@
   function validatePayload(payload) {
     const request = payload?.request;
     if (!request || !['elements','embedded','onepage'].includes(request.mode)) throw new Error('支付组件初始化参数无效');
-    const url = new URL(payload.sdkUrl);
-    if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443') || !(url.hostname === 'pingpongx.com' || url.hostname.endsWith('.pingpongx.com'))) throw new Error('SDK 脚本域名不受信任');
-    if (request.mode !== 'embedded') {
-      const expected = request.mode === 'elements'
-        ? `https://acquirer-cdn.pingpongx.com/acquirer/components/sdk/${request.env}/v1/index.js`
-        : `https://payssr-cdn.pingpongx.com/production-fra/acquirer-checkout-onepage/${request.env === 'sandbox' ? 'sandbox/' : ''}pp-checkout.js`;
-      if (!['sandbox','production'].includes(request.env) || payload.sdkUrl !== expected || payload.session?.env !== request.env || payload.session?.region !== 'fra') throw new Error('SDK 环境与会话不一致');
-    }
-    if (request.mode === 'embedded') {
-      const expectedPath = `/production-fra/acquirer-checkout-web/${request.env === 'sandbox' ? 'sandbox/' : ''}pp-checkout.js`;
-      if (!['sandbox','production'].includes(request.env) || url.origin !== 'https://payssr-cdn.pingpongx.com' || url.pathname !== expectedPath) throw new Error('内嵌 SDK 脚本路径或环境不匹配');
+    const route = globalThis.CheckoutSites.routeFor(request.env,request.site);
+    globalThis.CheckoutSites.validateSdkUrl(route,request.mode,payload.sdkUrl);
+    if (request.mode !== 'embedded' && (payload.session?.env !== request.env || payload.session?.region !== route.region)) {
+      throw new Error('SDK 环境或站点与本次会话不一致');
     }
     if (request.mode === 'onepage' && (!Array.isArray(payload.session.allowedMethods) || !payload.session.allowedMethods.length || payload.session.allowedMethods.some(method => typeof method !== 'string' || !method.trim()))) throw new Error('OnePage 未返回有效的冻结支付方式列表');
     return request;
@@ -71,7 +64,7 @@
       const methods = {applePayButton:'ApplePay',googlePayButton:'GooglePay',paypalButton:'PayPal'};
       if (!methods[request.elementType]) throw new Error('不支持的 Element SDK 组件');
       await sdk.init({mode:'Payment',env:request.env,amount:biz.amount,currency:biz.currency,country:biz.tradeCountry,
-        accId:payload.session.accId,locale:biz.language || 'en',region:'fra',sdkAccessToken:payload.session.sdkAccessToken,
+        accId:payload.session.accId,locale:biz.language || 'en',region:payload.session.region,sdkAccessToken:payload.session.sdkAccessToken,
         merchantResultUrl:biz.payResultUrl,goods:biz.goods,
         createOrder: args => args?.payMethod === methods[request.elementType] ? requestOrder(args) : Promise.reject(new Error('本次组件不支持该支付方式（含 Venmo / PayPal Pay Later）'))});
       if (stopped) return;

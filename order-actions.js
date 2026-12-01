@@ -30,7 +30,7 @@ function validateRows(rows, currencies, fail) {
     return { country, method, currency };
   });
 }
-function makeActions({ state, fetchImpl, signBody, verifySign, fail, minor, updateOrder, log, endpoint, orderMerchant }) {
+function makeActions({ state, fetchImpl, signBody, verifySign, fail, minor, updateOrder, log, routeFor, orderMerchant }) {
   const locks = new Set();
   const normalized = value => typeof value === 'string' ? value.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : value;
   function assertIdentity(order, cred, mutation) {
@@ -39,7 +39,7 @@ function makeActions({ state, fetchImpl, signBody, verifySign, fail, minor, upda
     if (!order.merchantFingerprint) fail('旧历史缺少商户身份绑定，无法安全确定原商户；请人工核实', 409);
   }
   async function call(order, action, biz, cred) {
-    const target = new URL(ACTION_PATHS[action], endpoint(order.env)).href;
+    const target = new URL(ACTION_PATHS[action], routeFor(order.env,order.site).prePay).href;
     const request = { accId:cred.accId, clientId:cred.clientId, signType:'SHA256', version:'1.0', bizContent:JSON.stringify(biz) };
     request.sign = await signBody(request, cred.salt);
     const requestTime = new Date().toISOString();

@@ -1,9 +1,10 @@
-import {sign as signBody, verifySign} from './gateway.js?v=2.5.0';
-import {makeActions, validateRows, identity} from './order-actions.js?v=2.5.0';
-import {createMerchantCache} from './merchant-cache.js?v=2.5.0';
-import {createMerchants} from './merchants.js?v=2.5.0';
-import * as profiles from './profile-config.js?v=2.5.0';
-import {newWorkbook, decode, checkArchive as checkZip, ipVersion} from './workbook.js?v=2.5.0';
+import './checkout-sites.js?v=2.6.1';
+import {sign as signBody, verifySign} from './gateway.js?v=2.6.1';
+import {makeActions, validateRows, identity} from './order-actions.js?v=2.6.1';
+import {createMerchantCache} from './merchant-cache.js?v=2.6.1';
+import {createMerchants} from './merchants.js?v=2.6.1';
+import * as profiles from './profile-config.js?v=2.6.1';
+import {newWorkbook, decode, checkArchive as checkZip, ipVersion} from './workbook.js?v=2.6.1';
 const {currencies:CURRENCIES,rows:DEFAULT_ROWS,compileRows,validateSelection} = globalThis.CheckoutOptions;
 const ENVS = ['production','sandbox'];
 const MAX_UPLOAD = 1024 * 1024;
@@ -32,14 +33,21 @@ function testAddress(country) {
 }
 const ORDER_FIELDS = ['amount','currency','merchantTransactionId','productName','unitPrice','number','customerEmail','language','shopperIP','merchantUserId','captureDelayHours','payResultUrl','payCancelUrl','notificationUrl','tradeCountry','paymentMethods','shippingCountry','shippingState','shippingCity','shippingStreet','shippingPostcode','billingCountry','billingState','billingCity','billingStreet','billingPostcode'];
 const TEXT_FIELDS = ['accId','clientId','salt','merchantTransactionId','merchantUserId','shippingPostcode','billingPostcode'];
-const HISTORY_FIELDS = ['id','merchantTransactionId','env','amount','currency','mode','status','createdAt','updatedAt','transactionId','simulated','productionTestMode','syntheticProfile','syntheticAddress','notificationRequestId','notificationStatus','tradeCountry','merchantId','merchantFingerprint','notificationUrl','queriedAt','pendingAction','lastAction','lastActionId','lastActionStatus','refundAttempted','merchantRefundId','refundId','refundAmount','refundStatus','refundedAmount','refundQueriedAt','cancelStatus'];
+const HISTORY_FIELDS = ['id','merchantTransactionId','env','site','amount','currency','mode','status','createdAt','updatedAt','transactionId','simulated','productionTestMode','syntheticProfile','syntheticAddress','notificationRequestId','notificationStatus','tradeCountry','merchantId','merchantFingerprint','notificationUrl','queriedAt','pendingAction','lastAction','lastActionId','lastActionStatus','refundAttempted','merchantRefundId','refundId','refundAmount','refundStatus','refundedAmount','refundQueriedAt','cancelStatus'];
 function fail(message, status = 400) { const e = new Error(message); e.status = status; throw e; }
 function object(value) { return value && typeof value === 'object' && !Array.isArray(value); }
 function environment(env) { if (!ENVS.includes(env)) fail('环境必须为 production 或 sandbox'); return env; }
-function endpoint(env) { environment(env); return env === 'sandbox' ? 'https://sandbox-acquirer-payment.pingpongx.com/v4/payment/prePay' : 'https://acquirer-payment.pingpongx.com/v4/payment/prePay'; }
+const {routeFor} = globalThis.CheckoutSites;
+function requestRoute(input) {
+  const route = routeFor(input.env, state.productionSite);
+  if (input.site !== undefined && input.site !== route.site) fail('站点已切换，请重新确认当前站点',409);
+  return route;
+}
 function mask(value) { return !value ? '' : value.length <= 8 ? '••••' : `${value.slice(0, 4)}••••${value.slice(-4)}`; }
 function safeOrder(order) {
   const out = Object.fromEntries(HISTORY_FIELDS.filter(k => ['string','number','boolean'].includes(typeof order[k])).map(k => [k, order[k]]));
+  // Every production order created before site selection used the FRA gateway.
+  if (order.site === undefined) out.site = order.env === 'production' ? 'fra' : 'sandbox';
   for (const name of ['requestSummary', 'responseSummary']) if (object(order[name])) out[name] = Object.fromEntries(['merchantTransactionId','amount','currency','captureDelayHours','tradeCountry','code','signatureVerified'].filter(k => ['string','number','boolean'].includes(typeof order[name][k])).map(k => [k,order[name][k]]));
   if (Array.isArray(order.paymentMethods)) out.paymentMethods = order.paymentMethods.filter(x => typeof x === 'string');
   if (out.requestSummary && out.paymentMethods) out.requestSummary.paymentMethods = [...out.paymentMethods];
@@ -193,7 +201,10 @@ const orders = (readSetting('orders.v2') || migrated).map(safeOrder);
 for (const order of orders) if (order.status === 'REQUESTING') order.status = 'UNKNOWN';
 const paymentSaved = readSetting('payment.v2');
 const lastEnv = readSetting('environment');
-const state = {env:ENVS.includes(lastEnv) ? lastEnv : 'production', orders, logs:[], paymentRows:paymentSaved?.rows || DEFAULT_ROWS, paymentVersion:paymentSaved?.version || 'default-v1'};
+const productionSites = ['sg','fra','us'];
+const savedSite = readSetting('production-site');
+const defaultSite = productionSites.includes(savedSite) ? savedSite : 'sg';
+const state = {env:ENVS.includes(lastEnv) ? lastEnv : 'production', productionSite:defaultSite, orders, logs:[], paymentRows:paymentSaved?.rows || DEFAULT_ROWS, paymentVersion:paymentSaved?.version || 'default-v1'};
 function useEnvironment(env) {
   state.env = environment(env);
   try { storeSetting('environment',env); } catch { /* The current page can still use its in-memory environment. */ }
@@ -210,7 +221,7 @@ async function prepareMemoryWorker() {
   if (!navigator.serviceWorker) return null;
   let registrationTimer;
   try {
-    const url = new URL('./merchant-memory.js?v=2.5.0',import.meta.url);
+    const url = new URL('./merchant-memory.js?v=2.6.1',import.meta.url);
     const load = navigator.serviceWorker.getRegistration(handoffScope).then(current =>
       current?.active?.scriptURL === url.href ? current : navigator.serviceWorker.register(url,{scope:handoffScope}));
     // Merchant imports also work when the worker script is slow or unavailable.
@@ -293,9 +304,9 @@ function savePaymentConfig(input) {
 }
 const publicCredential = cred => ({accId:mask(cred.accId),clientId:mask(cred.clientId),configured:Boolean(cred.accId && cred.clientId && cred.salt)});
 const publicConfig = () => ({
-  sessionMerchants:true, env:state.env, environments:ENVS,
+  sessionMerchants:true, env:state.env, productionSite:state.productionSite, environments:ENVS,
   rememberMerchants:merchantCache.enabled, cacheDamaged:merchantCache.damaged, cacheWarning:merchantCache.warning,
-  credentials:Object.fromEntries(ENVS.map(env => [env,{...publicCredential(merchants.active(env)),endpoint:endpoint(env)}])),
+  credentials:Object.fromEntries(ENVS.map(env => [env,{...publicCredential(merchants.active(env)),endpoint:routeFor(env,state.productionSite).prePay}])),
   merchants:Object.fromEntries(ENVS.map(env => [env,state.merchants[env].map(row => ({
     id:row.id, remark:row.credentials.remark || '', ...publicCredential(row.credentials)
   }))])),
@@ -336,7 +347,7 @@ function saveOrders(next) {
   state.orders = clean;
 }
 function updateOrder(id, patch) { saveOrders(state.orders.map(o => o.id === id ? { ...o, ...patch, updatedAt: new Date().toISOString() } : o)); }
-const handleAction = makeActions({ state, fetchImpl, signBody, verifySign, fail, minor, updateOrder, log, endpoint, checkUrl, orderMerchant:merchants.forOrder });
+const handleAction = makeActions({ state, fetchImpl, signBody, verifySign, fail, minor, updateOrder, log, routeFor, checkUrl, orderMerchant:merchants.forOrder });
 function deleteOrder(input) {
   if (Object.keys(input).some(k => !['id','confirmed'].includes(k)) || typeof input.id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(input.id) || input.confirmed !== true) fail('删除本地记录必须提供 id 且 confirmed=true');
   const order = state.orders.find(o => o.id === input.id); if (!order) fail('订单不存在',404);
@@ -428,6 +439,7 @@ function duplicateOrder(env, merchant, merchantTransactionId) {
 async function handleSdkSession(input, mode) {
   const label = mode === 'onepage' ? 'OnePage' : 'Elements';
   const env = environment(input.env);
+  const route = requestRoute(input);
   if (input.mode !== mode || (mode === 'elements' && !Object.hasOwn(elementMethods, input.elementType))) fail(`${label} 模式或支付元素类型无效`);
   const testFlags = validateProductionData(input);
   const b = validateBiz(input.bizContent, env, { rows:state.paymentRows });
@@ -450,9 +462,9 @@ async function handleSdkSession(input, mode) {
   for (const [id, session] of elementSessions) if (session.expiresAt <= Date.now()) elementSessions.delete(id);
   if (elementSessions.size >= 100) fail('待处理的 SDK 会话过多，请稍后重试',429);
   const sessionId = crypto.randomUUID();
-  const session = { ...testFlags, mode, env, merchantId:merchant.id, bizContent:b, allowedMethods:[...allowedMethods], paymentVersion:state.paymentVersion, credentialVersion:cred.revision, productionConfirmed:input.productionConfirmed === true, expiresAt:Date.now()+15*60*1000, used:false, ready:false };
+  const session = { ...testFlags, mode, env, site:route.site, merchantId:merchant.id, bizContent:b, allowedMethods:[...allowedMethods], paymentVersion:state.paymentVersion, credentialVersion:cred.revision, productionConfirmed:input.productionConfirmed === true, expiresAt:Date.now()+15*60*1000, used:false, ready:false };
   elementSessions.set(sessionId, session);
-  const requestTime = new Date().toISOString(), url = new URL('/v4/session/init', endpoint(env)).href;
+  const requestTime = new Date().toISOString(), url = new URL('/v4/session/init', route.prePay).href;
   const sessionBiz = b.merchantUserId ? { merchantUserId:b.merchantUserId } : {};
   const body = { accId:cred.accId, clientId:cred.clientId, signType:'SHA256', version:'1.0', bizContent:JSON.stringify(sessionBiz) };
   const entry = { ...testFlags, simulated:false, sessionId, mode, action:'session.init', env, endpoint:url, method:'POST', requestTime, startedAt:requestTime, responseTime:null, request:body };
@@ -479,8 +491,7 @@ async function handleSdkSession(input, mode) {
     if (data.code !== '000000') fail(`${label} 初始化失败（${String(data.code)}）`,502);
     if (typeof biz.sdkAccessToken !== 'string' || !biz.sdkAccessToken.trim()) fail(`${label} 未返回有效 sdkAccessToken`,502);
     session.ready = true;
-    const sdkUrl = mode === 'onepage' ? `https://payssr-cdn.pingpongx.com/production-fra/acquirer-checkout-onepage/${env === 'sandbox' ? 'sandbox/' : ''}pp-checkout.js` : `https://acquirer-cdn.pingpongx.com/acquirer/components/sdk/${env}/v1/index.js`;
-    return { sessionId, merchantId:merchant.id, productionTestMode:session.productionTestMode, sdkAccessToken:biz.sdkAccessToken, accId:cred.accId, env, region:'fra', sdkUrl, ...(mode === 'onepage' ? {allowedMethods:[...allowedMethods]} : {}) };
+    return { sessionId, merchantId:merchant.id, productionTestMode:session.productionTestMode, sdkAccessToken:biz.sdkAccessToken, accId:cred.accId, env, region:route.region, sdkUrl:route[mode], ...(mode === 'onepage' ? {allowedMethods:[...allowedMethods]} : {}) };
   } catch (e) {
     elementSessions.delete(sessionId);
     const cause = e.cause || e;
@@ -505,6 +516,7 @@ async function handleSdkOrder(input, mode) {
   if (Object.keys(input).some(key => !['sessionId','payMethod','productionTestMode','merchantId'].includes(key))) fail(`${label} 下单只接受 sessionId、payMethod、productionTestMode、merchantId`);
   const session = elementSessions.get(input.sessionId);
   if (!session?.ready || session.mode !== mode || session.expiresAt <= Date.now()) fail(`${label} 会话已失效或模式不匹配，请重新初始化`,409);
+  if (session.site !== routeFor(session.env,state.productionSite).site) fail('支付站点已切换，请重新初始化 SDK',409);
   if (session.used) fail(`${label} 会话已发起过下单，请先查询原订单，不可重复提交`,409);
   if (!session.allowedMethods.includes(input.payMethod)) fail('SDK 支付方式与初始化的支付候选不匹配');
   if ((input.productionTestMode === undefined ? false : input.productionTestMode) !== session.productionTestMode) fail('SDK 下单 productionTestMode 与初始化会话不一致');
@@ -514,7 +526,7 @@ async function handleSdkOrder(input, mode) {
   if (state.paymentVersion !== session.paymentVersion) fail(`支付配置已变化，请重新初始化 ${label}`,409);
   session.used = true;
   const bizContent = { ...session.bizContent, paymentMethods:[input.payMethod] };
-  return handlePrepay({ env:session.env, merchantId:session.merchantId, mode, productionConfirmed:session.productionConfirmed, productionTestMode:session.productionTestMode, syntheticProfile:session.syntheticProfile, syntheticAddress:session.syntheticAddress, bizContent }, { sessionId:input.sessionId });
+  return handlePrepay({ env:session.env, site:session.site, merchantId:session.merchantId, mode, productionConfirmed:session.productionConfirmed, productionTestMode:session.productionTestMode, syntheticProfile:session.syntheticProfile, syntheticAddress:session.syntheticAddress, bizContent }, { sessionId:input.sessionId });
 }
 const handleElementSession = input => handleSdkSession(input, 'elements');
 const handleElementOrder = input => handleSdkOrder(input, 'elements');
@@ -522,6 +534,7 @@ const handleOnepageSession = input => handleSdkSession(input, 'onepage');
 const handleOnepageOrder = input => handleSdkOrder(input, 'onepage');
 async function handlePrepay(input, elementContext) {
   const env = environment(input.env);
+  const route = requestRoute(input);
   const testFlags = validateProductionData(input);
   if (!['embedded','redirect'].includes(input.mode) && !(['elements','onepage'].includes(input.mode) && elementContext?.sessionId)) fail('mode 无效');
   const b = validateBiz(input.bizContent, env, {rows:state.paymentRows});
@@ -529,17 +542,17 @@ async function handlePrepay(input, elementContext) {
   if (!cred.accId || !cred.clientId || !cred.salt) fail('当前环境配置不完整');
   if (duplicateOrder(env,merchant,b.merchantTransactionId)) fail('订单号已存在，请使用新订单号');
   const body = { accId: cred.accId, clientId: cred.clientId, signType: 'SHA256', version: '1.0', bizContent: JSON.stringify(b) };
-  const order = { ...testFlags, simulated:false, id: crypto.randomUUID(), merchantTransactionId: b.merchantTransactionId, env, amount: b.amount, currency: b.currency, tradeCountry:b.tradeCountry, paymentMethods:b.paymentMethods, merchantId:merchant.id, merchantFingerprint:identity(env, cred), notificationUrl:b.notificationUrl, mode: input.mode, requestSummary: { merchantTransactionId:b.merchantTransactionId, amount:b.amount, currency:b.currency, tradeCountry:b.tradeCountry, captureDelayHours:b.captureDelayHours }, status: 'REQUESTING', createdAt: new Date().toISOString() }; saveOrders([order, ...state.orders]);
+  const order = { ...testFlags, simulated:false, id: crypto.randomUUID(), merchantTransactionId: b.merchantTransactionId, env, site:route.site, amount: b.amount, currency: b.currency, tradeCountry:b.tradeCountry, paymentMethods:b.paymentMethods, merchantId:merchant.id, merchantFingerprint:identity(env, cred), notificationUrl:b.notificationUrl, mode: input.mode, requestSummary: { merchantTransactionId:b.merchantTransactionId, amount:b.amount, currency:b.currency, tradeCountry:b.tradeCountry, captureDelayHours:b.captureDelayHours }, status: 'REQUESTING', createdAt: new Date().toISOString() }; saveOrders([order, ...state.orders]);
   activePrepays.add(order.id);
   const requestTime = new Date().toISOString();
-  const entry = { ...testFlags, simulated:false, orderId:order.id, ...(elementContext ? { sessionId:elementContext.sessionId } : {}), action:'prepay', env, endpoint:endpoint(env), method:'POST', request:body, requestTime, startedAt:requestTime, responseTime:null };
+  const entry = { ...testFlags, simulated:false, orderId:order.id, ...(elementContext ? { sessionId:elementContext.sessionId } : {}), action:'prepay', env, endpoint:route.prePay, method:'POST', request:body, requestTime, startedAt:requestTime, responseTime:null };
   try {
     body.sign = await signBody(body,cred.salt);
     if (elementContext) {
       const linked = state.logs.map(item => item.sessionId === elementContext.sessionId ? { ...item, orderId:order.id } : item);
       state.logs = linked;
     }
-    const response = await fetchImpl(endpoint(env), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(20000) });
+    const response = await fetchImpl(route.prePay, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(20000) });
     entry.httpStatus = response.status || (response.ok ? 200 : 502);
     let data;
     if (typeof response.text === 'function') {
@@ -559,11 +572,11 @@ async function handlePrepay(input, elementContext) {
     if (biz.merchantTransactionId !== undefined && biz.merchantTransactionId !== b.merchantTransactionId) fail('响应订单号不匹配');
     if (data.code !== '000000') {
       if (state.orders.find(o => o.id === order.id)?.status === 'REQUESTING') updateOrder(order.id, { status:'FAILED', responseSummary: { code:data.code, signatureVerified:true } });
-      return { code:data.code, description:typeof data.description === 'string' ? data.description : '', bizContent:{}, _meta:{env,orderId:order.id,signatureVerified:true} };
+      return { code:data.code, description:typeof data.description === 'string' ? data.description : '', bizContent:{}, _meta:{env,site:route.site,orderId:order.id,signatureVerified:true} };
     }
     if (state.orders.find(o => o.id === order.id)?.status === 'REQUESTING') updateOrder(order.id, { responseSummary:{ code:data.code, signatureVerified:true }, status: data.code === '000000' ? 'CREATED' : 'FAILED', ...(typeof biz.transactionId === 'string' ? { transactionId: biz.transactionId } : {}) });
     const delivered = {}; if (data.code === '000000') for (const key of ['token','paymentUrl','innerJsUrl','transactionId','merchantTransactionId']) if (typeof biz[key] === 'string') delivered[key] = biz[key];
-    return { code: data.code, description: typeof data.description === 'string' ? data.description : '', bizContent: delivered, _meta: { env, orderId: order.id, signatureVerified: true } };
+    return { code: data.code, description: typeof data.description === 'string' ? data.description : '', bizContent: delivered, _meta: { env, site:route.site, orderId: order.id, signatureVerified: true } };
   } catch (e) { entry.error = e.status ? e.message : '支付请求失败或响应无法解析'; if (state.orders.find(o => o.id === order.id)?.status === 'REQUESTING') updateOrder(order.id, { status: 'UNKNOWN' }); if (e.status) throw e; fail('支付请求失败或响应无效；请核对服务端状态后再发起新请求', 502); }
   finally { try { entry.completedAt = new Date().toISOString(); log(entry); } finally { activePrepays.delete(order.id); } }
 }
@@ -622,6 +635,14 @@ export async function post(path,input) {
       environment(input.env);
       if (merchantCache.enabled && input.env !== state.env) await merchantCache.save(snapshot(input.env));
       useEnvironment(input.env);
+      return publicConfig();
+    case '/api/production-site':
+      if (!productionSites.includes(input.site)) fail('生产站点无效');
+      if (input.site !== state.productionSite) {
+        for (const [id,session] of elementSessions) if (session.env === 'production') elementSessions.delete(id);
+      }
+      state.productionSite = input.site;
+      try { storeSetting('production-site',input.site); } catch {}
       return publicConfig();
     case '/api/config/select': return selectMerchant(input);
     case '/api/config/remember': return setRememberMerchants(input.enabled);

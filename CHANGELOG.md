@@ -1,5 +1,16 @@
 # 发布记录
 
+## GitHub Pages v2.6.1 · 2026-12-01
+
+- 支付工作台右上角可选择生产站点，默认 SG，也可切换 FRA、US。当前标签页刷新会恢复选择。三个生产站点均使用 `/v4/payment/prePay`，SDK 会话和脚本跟随站点；沙箱统一使用 `https://sandbox-acquirer-payment.pingpongx.com/v4/payment/prePay`。[官方端点表](https://acquirer-api-docs-v4-en.pingpongx.com/notes/zh/onlinePayment/developer/endpoint/)
+- 交易确认框和订单历史显示站点。查单、退款、退款查询和关单使用原订单站点，旧版生产订单沿用 FRA。切换生产站点后，须重新发起该站的 SDK 会话。
+- Chrome 和 WebKit 使用合成商户拦截请求，分别验证三个生产站点和沙箱的跳转、内嵌、OnePage 和 Elements，及切站后订单操作、旧记录和刷新。四个预下单地址均响应了来自 GitHub Pages 的跨域预检。真实付款、商户异步通知及手机实机待验。
+- 网页与静态资源缓存版本 v2.6.1，发布渠道为 GitHub Pages 的 main 根目录。[在线工作台](https://mylys.github.io/checkout-offline-demo/) · [部署记录](https://github.com/mylys/checkout-offline-demo/deployments/github-pages)
+
+## GitHub Pages v2.6.0 · 2026-12-01 · 本地预览，未发布
+
+- 预览版新增了生产站点选择控件，并在 Chrome 和 WebKit 验证小屏、横屏、刷新与环境切换。支付路由于 v2.6.1 接入。
+
 ## GitHub Pages v2.5.0 · 2026-11-30
 
 - 网页版「商家配置」新增「记住本机商户」，默认关闭。导入前或导入后均可开启。下次在同一浏览器通过网站密码验证后，会载入生产与沙箱的商户、各环境的选中项和上次使用的环境。

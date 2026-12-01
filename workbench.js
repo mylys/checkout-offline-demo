@@ -1,5 +1,6 @@
-import {api,post,download} from './browser-api.js?v=2.5.0';
-import {geographicPresets,productionPresets} from './profile-config.js?v=2.5.0';
+import {api,post,download} from './browser-api.js?v=2.6.1';
+import {geographicPresets,productionPresets} from './profile-config.js?v=2.6.1';
+const {routeFor,validateSdkUrl} = globalThis.CheckoutSites;
 let currentEnv = 'production';
 let currentMode = 'redirect';
 let config = null;
@@ -813,6 +814,9 @@ function renderConfig() {
   $('generateAddress').disabled = (currentEnv === 'production') || busy;
   $('configEnvironment').textContent = currentEnv === 'production' ? '生产环境' : '沙箱环境';
   $('envMenuToggle').disabled = busy;
+  $('productionSite').hidden = currentEnv !== 'production';
+  $('productionSite').value = config?.productionSite || 'sg';
+  $('productionSite').disabled = !config || busy;
   $('endpoint').textContent = item?.endpoint || '等待配置';
   $('accId').textContent = item?.accId ? '••••••••' : '未配置';
   $('clientId').textContent = item?.clientId ? '••••••••' : '未配置';
@@ -882,6 +886,10 @@ document.addEventListener('focusin', event => { if (openQueryMenu && !event.targ
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && openQueryMenu) { event.preventDefault(); closeQueryMenu(true); }
 });
+function orderEnvironment(order) {
+  if (order.env === 'sandbox') return '沙箱';
+  return '生产 · ' + String(order.site).toUpperCase();
+}
 function renderOrders(next) {
   closeQueryMenu();
   orders = next;
@@ -893,12 +901,12 @@ function renderOrders(next) {
     const actions = ['detail', 'queryMenu', 'refund', 'cancel', 'log', 'delete'].map(action => action === 'queryMenu'
       ? `<div class="order-query"><button type="button" data-order="${orderId}" data-action="queryMenu" aria-haspopup="menu" aria-expanded="false" aria-controls="order-query-${index}" ${disabled}>Query <span aria-hidden="true">▾</span></button><div id="order-query-${index}" class="order-query-menu" role="menu" aria-label="订单查询" hidden><button type="button" role="menuitem" tabindex="-1" data-order="${orderId}" data-action="query" ${disabled}>Sale Query</button><button type="button" role="menuitem" tabindex="-1" data-order="${orderId}" data-action="refundQuery" ${disabled}>Refund Query</button></div></div>`
       : `<button type="button" data-order="${orderId}" data-action="${action}" ${disabled}>${action[0].toUpperCase() + action.slice(1)}</button>`).join('');
-    return `<article class="order-card"><div class="order-top"><span class="order-id">${escapeHtml(order.merchantTransactionId)}</span><span class="order-state"><span class="order-status ${payment.tone}" role="img" title="${escapeHtml(payment.title)}" aria-label="${escapeHtml(payment.title)}">${payment.label}</span>${refund ? ` <span class="order-refund ${refund.tone}" role="img" title="${refund.title}" aria-label="${refund.title}">(${refund.label})</span>` : ''}</span><strong class="order-amount">${escapeHtml(order.amount)} ${escapeHtml(order.currency || '币种未传')}${refund ? ` <span class="order-refunded">(R ${refund.amount})</span>` : ''}</strong></div><div class="order-meta"><span>${order.env === 'production' ? '生产' : '沙箱'}</span><span>${order.mode === 'onepage' ? 'OnePage Checkout' : order.mode === 'elements' ? 'Element SDK' : order.mode === 'embedded' ? '嵌入式收银台' : '跳转收银台'}</span><time>${escapeHtml(new Date(order.createdAt).toLocaleString('zh-CN', { hour12: false }))}</time></div><div class="order-actions">${actions}</div></article>`;
+    return `<article class="order-card"><div class="order-top"><span class="order-id">${escapeHtml(order.merchantTransactionId)}</span><span class="order-state"><span class="order-status ${payment.tone}" role="img" title="${escapeHtml(payment.title)}" aria-label="${escapeHtml(payment.title)}">${payment.label}</span>${refund ? ` <span class="order-refund ${refund.tone}" role="img" title="${refund.title}" aria-label="${refund.title}">(${refund.label})</span>` : ''}</span><strong class="order-amount">${escapeHtml(order.amount)} ${escapeHtml(order.currency || '币种未传')}${refund ? ` <span class="order-refunded">(R ${refund.amount})</span>` : ''}</strong></div><div class="order-meta"><span>${escapeHtml(orderEnvironment(order))}</span><span>${order.mode === 'onepage' ? 'OnePage Checkout' : order.mode === 'elements' ? 'Element SDK' : order.mode === 'embedded' ? '嵌入式收银台' : '跳转收银台'}</span><time>${escapeHtml(new Date(order.createdAt).toLocaleString('zh-CN', { hour12: false }))}</time></div><div class="order-actions">${actions}</div></article>`;
   }).join('') : '<p class="empty">暂无请求记录</p>';
 }
 function safeSummary(value) {
   if (!value || typeof value !== 'object') return {};
-  const allowed = ['id', 'orderId', 'merchantTransactionId', 'transactionId', 'env', 'amount', 'currency', 'mode', 'status', 'createdAt', 'updatedAt', 'simulated', 'code', 'signatureVerified', 'captureDelayHours'];
+  const allowed = ['id', 'orderId', 'merchantTransactionId', 'transactionId', 'env', 'site', 'amount', 'currency', 'mode', 'status', 'createdAt', 'updatedAt', 'simulated', 'code', 'signatureVerified', 'captureDelayHours'];
   const result = {};
   for (const key of allowed) if (['string', 'number', 'boolean'].includes(typeof value[key])) result[key] = value[key];
   for (const key of ['requestSummary', 'responseSummary', '_meta', 'bizContent']) if (value[key] && typeof value[key] === 'object') result[key] = safeSummary(value[key]);
@@ -980,7 +988,7 @@ function mountSdkFrame(payload, request, generation) {
   if (generation !== sessionGeneration) return Promise.resolve();
   const frame = document.createElement('iframe');
   frame.className = 'sdk-checkout-frame'; frame.title = `${request.mode === 'onepage' ? 'OnePage' : request.mode === 'elements' ? 'Element SDK' : '内嵌收银台'}支付组件`;
-  frame.src = './sdk-host.html?v=2.5.0'; frame.referrerPolicy = 'no-referrer';
+  frame.src = './sdk-host.html?v=2.6.1'; frame.referrerPolicy = 'no-referrer';
   frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');
   frame.setAttribute('allow', 'payment *');
   const channel = crypto.randomUUID();
@@ -1053,9 +1061,9 @@ function mountSdkFrame(payload, request, generation) {
     initialized = true;
     port = event.ports[0];
     port.onmessage = receive;
-    const {mode,env,elementType,bizContent} = request;
+    const {mode,env,site,elementType,bizContent} = request;
     const {amount,currency,tradeCountry,language,payResultUrl,goods} = bizContent;
-    send('init', {payload:{...payload,request:{mode,env,elementType,bizContent:{amount,currency,tradeCountry,language,payResultUrl,goods}}}});
+    send('init', {payload:{...payload,request:{mode,env,site,elementType,bizContent:{amount,currency,tradeCountry,language,payResultUrl,goods}}}});
   }
   window.addEventListener('message', connect);
   $('resultContent').appendChild(frame);
@@ -1064,28 +1072,20 @@ function mountSdkFrame(payload, request, generation) {
   $('resultContent').appendChild(boundary);
   return ready;
 }
-async function mountElements(session, request, generation) {
-  const expectedUrl = `https://acquirer-cdn.pingpongx.com/acquirer/components/sdk/${request.env}/v1/index.js`;
-  validateSdkSession(session, request, expectedUrl);
-  if (!elementTypes.includes(request.elementType)) throw new Error('请选择支持的 Element SDK 组件');
-  return mountSdkFrame({session,sdkUrl:expectedUrl}, request, generation);
-}
-function validateSdkSession(session, request, expectedUrl) {
-  if (!['sandbox','production'].includes(request.env) || session.sdkUrl !== expectedUrl || session.env !== request.env || session.region !== 'fra') throw new Error('SDK 环境或脚本地址与本次会话不一致');
+function mountSdkSession(session, request, generation) {
+  const route = routeFor(request.env,request.site);
+  const sdkUrl = validateSdkUrl(route,request.mode,session.sdkUrl);
+  if (session.env !== request.env || session.region !== route.region) throw new Error('SDK 环境或站点与本次会话不一致');
   if (![session.sessionId,session.sdkAccessToken,session.accId].every(value => typeof value === 'string' && value.trim())) throw new Error('SDK 会话凭证不完整');
+  if (request.mode === 'elements' && !elementTypes.includes(request.elementType)) throw new Error('请选择支持的 Element SDK 组件');
+  if (request.mode === 'onepage' && (!Array.isArray(session.allowedMethods) || !session.allowedMethods.length || session.allowedMethods.some(method => typeof method !== 'string' || !method.trim()))) throw new Error('OnePage 未返回有效的冻结支付方式列表');
+  return mountSdkFrame({session,sdkUrl}, request, generation);
 }
-async function mountOnePage(session, request, generation) {
-  const expectedUrl = `https://payssr-cdn.pingpongx.com/production-fra/acquirer-checkout-onepage/${request.env === 'sandbox' ? 'sandbox/' : ''}pp-checkout.js`;
-  validateSdkSession(session, request, expectedUrl);
-  if (!Array.isArray(session.allowedMethods) || !session.allowedMethods.length || session.allowedMethods.some(method => typeof method !== 'string' || !method.trim())) throw new Error('OnePage 未返回有效的冻结支付方式列表');
-  return mountSdkFrame({session,sdkUrl:expectedUrl}, request, generation);
-}
-async function mountEmbedded(biz, locale, generation, env = currentEnv) {
-  const sdkUrl = safePingPongUrl(biz.innerJsUrl), parsed = new URL(sdkUrl);
-  const expectedPath = `/production-fra/acquirer-checkout-web/${env === 'sandbox' ? 'sandbox/' : ''}pp-checkout.js`;
-  if (!['sandbox','production'].includes(env) || parsed.origin !== 'https://payssr-cdn.pingpongx.com' || parsed.pathname !== expectedPath) throw new Error('内嵌 SDK 脚本路径或环境不匹配');
+function mountEmbedded(biz, request, generation) {
+  const sdkUrl = validateSdkUrl(routeFor(request.env,request.site),'embedded',biz.innerJsUrl);
   if (typeof biz.token !== 'string' || !biz.token.trim()) throw new Error('未返回有效支付会话 token');
-  return mountSdkFrame({sdkUrl,token:biz.token}, {mode:'embedded',env,bizContent:{language:locale}}, generation);
+  const {mode,env,site,bizContent:{language}} = request;
+  return mountSdkFrame({sdkUrl,token:biz.token}, {mode,env,site,bizContent:{language}}, generation);
 }
 function reserveCashierPage() {
   let child;
@@ -1113,7 +1113,7 @@ async function showResult(data, request, generation, cashier) {
   summary.textContent = JSON.stringify(safeSummary(data), null, 2);
   $('resultContent').appendChild(summary);
   if (data.code === '000000') {
-    if (request.mode === 'embedded') await mountEmbedded(data.bizContent || {}, request.bizContent.language, generation, request.env);
+    if (request.mode === 'embedded') await mountEmbedded(data.bizContent || {}, request, generation);
     else if (request.mode === 'redirect') {
       const paymentUrl = safePingPongUrl(data.bizContent?.paymentUrl);
       const link = document.createElement('a');
@@ -1146,7 +1146,7 @@ function collectForm() {
     const address = Object.fromEntries(addressFields.map(field => [field, value(section + field[0].toUpperCase() + field.slice(1))]).filter(([, text]) => text));
     if (Object.keys(address).length) bizContent[`${section}Address`] = address;
   }
-  return { env: currentEnv, merchantId: selectedMerchantId(), mode: currentMode, bizContent, ...(currentMode === 'elements' ? {elementType: value('elementType')} : {}), ...(syntheticAddress ? {syntheticAddress:true} : {}), ...(syntheticProfile || sandboxFixture ? {syntheticProfile:true} : {}) };
+  return { env: currentEnv, site:routeFor(currentEnv,config?.productionSite || 'sg').site, merchantId: selectedMerchantId(), mode: currentMode, bizContent, ...(currentMode === 'elements' ? {elementType: value('elementType')} : {}), ...(syntheticAddress ? {syntheticAddress:true} : {}), ...(syntheticProfile || sandboxFixture ? {syntheticProfile:true} : {}) };
 }
 async function refreshOrders() { renderOrders((await api('/api/orders')).orders); }
 async function refreshPaymentConfig() {
@@ -1178,7 +1178,7 @@ async function submit() {
   request.bizContent.amount = fromMinor(toMinor(request.bizContent.amount));
   request.bizContent.goods[0].unitPrice = fromMinor(toMinor(request.bizContent.goods[0].unitPrice));
   const merchantLabel = $('transactionMerchant').selectedOptions[0]?.textContent || '';
-  const environmentLabel = currentEnv === 'production' ? '生产环境 · 可能产生真实扣款' : '沙箱环境';
+  const environmentLabel = currentEnv === 'production' ? `生产环境 · ${request.site.toUpperCase()} · 可能产生真实扣款` : '沙箱环境';
   let cashier = null;
   const reserve = request.mode === 'redirect' ? () => { cashier = reserveCashierPage(); } : undefined;
   if (!await confirmLocalAction(`确认发起交易？\n${environmentLabel}\n交易商户：${merchantLabel}\n商户订单号：${request.bizContent.merchantTransactionId}\n金额：${request.bizContent.amount} ${request.bizContent.currency}`, reserve)) return;
@@ -1193,8 +1193,7 @@ async function submit() {
     if (generation !== sessionGeneration) return;
     if (['elements','onepage'].includes(request.mode)) {
       $('resultStatus').textContent = '会话已创建，正在加载支付组件…';
-      if (request.mode === 'elements') await mountElements(data, request, generation);
-      else await mountOnePage(data, request, generation);
+      await mountSdkSession(data, request, generation);
     } else if (await showResult(data, request, generation, cashier)) cashier = null;
   }
   catch (error) { if (generation === sessionGeneration) checkoutFailure(error); }
@@ -1242,6 +1241,17 @@ async function switchEnvironment(env) {
   catch (error) { showError(error); }
   finally { busy = false; renderConfig(); }
 }
+$('productionSite').onchange = async event => {
+  const site = event.target.value;
+  if (busy || currentEnv !== 'production') { renderConfig(); return; }
+  clearCheckoutSession();
+  busy = true; renderConfig();
+  try {
+    configRevision++;
+    useConfig(await post('/api/production-site', {site}));
+  } catch (error) { showError(error); }
+  finally { busy = false; renderConfig(); }
+};
 document.querySelectorAll('.env-btn').forEach(btn => btn.onclick = () => switchEnvironment(btn.dataset.env));
 $('checkoutMode').onchange = () => {
   if (busy || !['redirect', 'embedded', 'elements', 'onepage'].includes($('checkoutMode').value)) { $('checkoutMode').value = currentMode; return; }
@@ -1418,7 +1428,7 @@ $('ordersBody').onclick = event => {
   if (!['refund', 'cancel'].includes(action)) return;
   pendingAction = { order, action };
   $('orderActionTitle').textContent = `确认 ${action[0].toUpperCase() + action.slice(1)}`;
-  $('orderActionSummary').textContent = `订单：${order.merchantTransactionId}\n环境：${order.env === 'production' ? '生产环境（真实交易）' : '沙箱环境'}${order.simulated ? ' · 本地模拟' : ''}\n订单金额：${order.amount} ${order.currency || '币种未传'}\n网关查询结果决定能否执行此操作。\n${action === 'refund' ? '当前每单仅允许一次退款尝试（包括部分退款）；未知或处理中不能再次退款。查询成功不等于退款成功。\n' : ''}处理中或结果未知的订单禁止再次变更，请使用对应的 Sale Query 或 Refund Query 确认结果；旧历史未绑定商户时，由服务端校验可用商户后决定是否支持操作。`;
+  $('orderActionSummary').textContent = `订单：${order.merchantTransactionId}\n环境：${orderEnvironment(order)}${order.simulated ? ' · 本地模拟' : ''}\n订单金额：${order.amount} ${order.currency || '币种未传'}\n网关查询结果决定能否执行此操作。\n${action === 'refund' ? '当前每单仅允许一次退款尝试（包括部分退款）；未知或处理中不能再次退款。查询成功不等于退款成功。\n' : ''}处理中或结果未知的订单禁止再次变更，请使用对应的 Sale Query 或 Refund Query 确认结果；旧历史未绑定商户时，由服务端校验可用商户后决定是否支持操作。`;
   $('refundAmountField').hidden = action !== 'refund'; $('refundAmount').required = action === 'refund'; $('refundAmount').value = order.amount;
   $('orderActionError').textContent = ''; $('orderActionDialog').showModal();
 };

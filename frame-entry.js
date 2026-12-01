@@ -2,7 +2,10 @@
 if (window.parent === window) {
   location.replace(new URL('./',location.href));
 } else {
-  const script = document.createElement('script');
-  script.src = document.currentScript.dataset.source;
-  document.body.append(script);
+  for (const src of ['./checkout-sites.js?v=2.6.1', document.currentScript.dataset.source]) {
+    const script = document.createElement('script');
+    script.async = false;
+    script.src = src;
+    document.body.append(script);
+  }
 }
