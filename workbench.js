@@ -1,5 +1,5 @@
-import {api,post,download} from './browser-api.js?v=2.6.1';
-import {geographicPresets,productionPresets} from './profile-config.js?v=2.6.1';
+import {api,post,download} from './browser-api.js?v=2.6.2';
+import {geographicPresets,productionPresets} from './profile-config.js?v=2.6.2';
 const {routeFor,validateSdkUrl} = globalThis.CheckoutSites;
 let currentEnv = 'production';
 let currentMode = 'redirect';
@@ -867,10 +867,36 @@ let openQueryMenu = null;
 function closeQueryMenu(restoreFocus = false) {
   if (!openQueryMenu) return;
   const { button, menu } = openQueryMenu;
+  menu.hidePopover?.();
   menu.hidden = true; button.setAttribute('aria-expanded', 'false');
   openQueryMenu = null;
   if (restoreFocus) button.focus();
 }
+function positionQueryMenu() {
+  if (!openQueryMenu) return;
+  const {button, menu} = openQueryMenu;
+  const anchor = button.getBoundingClientRect();
+  const panel = $('ordersWorkspace').getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const left = viewport?.offsetLeft ?? 0;
+  const top = viewport?.offsetTop ?? 0;
+  const right = left + (viewport?.width ?? document.documentElement.clientWidth);
+  const bottom = top + (viewport?.height ?? document.documentElement.clientHeight);
+  if (anchor.bottom <= Math.max(top,panel.top) || anchor.top >= Math.min(bottom,panel.bottom)) {
+    closeQueryMenu();
+    return;
+  }
+  const margin = 8, gap = 4;
+  const {width, height} = menu.getBoundingClientRect();
+  const below = anchor.bottom + gap;
+  const preferredTop = below + height <= bottom - margin ? below : anchor.top - gap - height;
+  menu.style.left = Math.max(left + margin, Math.min(anchor.left, right - margin - width)) + 'px';
+  menu.style.top = Math.max(top + margin, Math.min(preferredTop, bottom - margin - height)) + 'px';
+}
+document.addEventListener('scroll', positionQueryMenu, {capture:true, passive:true});
+window.addEventListener('resize', positionQueryMenu);
+window.visualViewport?.addEventListener('resize', positionQueryMenu);
+window.visualViewport?.addEventListener('scroll', positionQueryMenu);
 function toggleQueryMenu(button, focusLast = false) {
   const menu = button.closest('.order-query').querySelector('[role="menu"]');
   const opening = menu.hidden;
@@ -878,8 +904,15 @@ function toggleQueryMenu(button, focusLast = false) {
   if (!opening) return;
   menu.hidden = false; button.setAttribute('aria-expanded', 'true');
   openQueryMenu = { button, menu };
+  // A top-layer menu escapes the order panel's scroll clip. Older browsers use the fixed layout.
+  if (menu.showPopover) {
+    menu.popover = 'manual';
+    menu.showPopover();
+  }
+  positionQueryMenu();
+  if (!openQueryMenu) return;
   const items = menu.querySelectorAll('[role="menuitem"]');
-  items[focusLast ? items.length - 1 : 0].focus();
+  items[focusLast ? items.length - 1 : 0].focus({preventScroll:true});
 }
 document.addEventListener('click', event => { if (!event.target.closest('.order-query')) closeQueryMenu(); });
 document.addEventListener('focusin', event => { if (openQueryMenu && !event.target.closest('.order-query')) closeQueryMenu(); });
@@ -988,7 +1021,7 @@ function mountSdkFrame(payload, request, generation) {
   if (generation !== sessionGeneration) return Promise.resolve();
   const frame = document.createElement('iframe');
   frame.className = 'sdk-checkout-frame'; frame.title = `${request.mode === 'onepage' ? 'OnePage' : request.mode === 'elements' ? 'Element SDK' : '内嵌收银台'}支付组件`;
-  frame.src = './sdk-host.html?v=2.6.1'; frame.referrerPolicy = 'no-referrer';
+  frame.src = './sdk-host.html?v=2.6.2'; frame.referrerPolicy = 'no-referrer';
   frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');
   frame.setAttribute('allow', 'payment *');
   const channel = crypto.randomUUID();

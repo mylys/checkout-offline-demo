@@ -85,7 +85,20 @@ dialog>.panel-head,.config-panel>.panel-head{padding:0 0 16px;margin-bottom:16px
 #helpDialog{width:min(520px,calc(100vw - 32px));max-height:80vh;overflow:auto}#helpDialog .panel-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:nowrap}.help-content{font-size:14px;line-height:1.8;white-space:pre-line;overflow-wrap:anywhere;color:#475467}
 @media(max-width:680px){.config-dialog-head{column-gap:8px!important;row-gap:12px!important}.config-dialog-head h2{flex-basis:100%;margin:0}.config-dialog-head>.secondary-btn{padding:8px;font-size:12px}.config-dialog-head>.dialog-close{margin-left:auto}.profile-routing{gap:8px}.profile-routing label{flex-basis:100%}.production-controls .text-btn{padding-left:0}.help-btn{width:28px;height:28px}.section-heading{gap:8px}.section-heading .preset-select{width:152px}}
 .merchant-selector{display:grid;gap:8px;margin:0 0 16px}.config-panel .merchant-selector label{margin:0;font-size:13px}.merchant-selector select{width:100%;text-overflow:ellipsis}.credential-editor input:disabled,.merchant-selector select:disabled{background:var(--wash);color:var(--muted)}
-.order-state{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;min-width:0}.order-refund{font-size:12px;line-height:1.5}.order-refund.success{color:var(--success)}.order-refund.pending{color:var(--warning)}.order-refund.failed{color:var(--red)}.order-refunded{font-size:12px;font-weight:400;color:var(--muted)}.orders-panel .order-amount{flex-shrink:1;text-align:right;overflow-wrap:anywhere;min-width:0}.order-query{position:relative;display:inline-flex}.order-query-menu{position:absolute;left:0;top:calc(100% + 4px);z-index:10;min-width:144px;padding:4px;border:1px solid var(--line);border-radius:4px;background:var(--paper);box-shadow:0 6px 16px rgba(0,0,0,.08)}.orders-panel .order-query-menu button{display:block;width:100%;padding:8px 12px;border:0;background:transparent;text-align:left;white-space:nowrap}.order-query-menu button:focus-visible{outline-offset:-2px;background:#e6f4ff}.order-query>button[aria-expanded="true"]{color:var(--teal);border-color:#91caff}
+.order-state{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;min-width:0}.order-refund{font-size:12px;line-height:1.5}.order-refund.success{color:var(--success)}.order-refund.pending{color:var(--warning)}.order-refund.failed{color:var(--red)}.order-refunded{font-size:12px;font-weight:400;color:var(--muted)}.orders-panel .order-amount{flex-shrink:1;text-align:right;overflow-wrap:anywhere;min-width:0}.order-query { position:relative; display:inline-flex; }
+.order-query-menu {
+  position:fixed; inset:auto; margin:0; z-index:45;
+  min-width:min(144px,calc(100vw - 16px)); max-width:calc(100vw - 16px);
+  max-height:calc(100vh - 16px); overflow:auto;
+  padding:4px; border:1px solid var(--line); border-radius:4px;
+  background:var(--paper); box-shadow:0 6px 16px rgba(0,0,0,.08);
+}
+.orders-panel .order-query-menu [role="menuitem"] {
+  display:block; width:100%; min-height:48px; padding:8px 12px;
+  border:0; background:transparent; text-align:left; white-space:nowrap;
+}
+.order-query-menu button:focus-visible { outline-offset:-2px; background:#e6f4ff; }
+.order-query>button[aria-expanded="true"] { color:var(--teal); border-color:#91caff; }
 @media(max-width:680px){.orders-panel .order-top{flex-wrap:wrap}.order-overview{flex-basis:100%}.order-state{justify-content:flex-start}.orders-panel .order-amount{margin-left:auto;max-width:100%}}
 .payment-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:16px;margin:16px 0}
 .payment-grid label{gap:8px;font-size:13px;color:#475467}.payment-grid .required-field{padding-left:0}.payment-grid .required-field::before{left:-9px}

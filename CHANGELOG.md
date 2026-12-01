@@ -1,5 +1,11 @@
 # 发布记录
 
+## GitHub Pages v2.6.2 · 2026-12-01
+
+- 修复订单面板底边裁掉 Query 菜单第二项的问题。仅有一笔订单、或滚动到列表末尾时，Sale Query 和 Refund Query 均可完整显示并点击。菜单随订单按钮定位，屏幕下方空间不足时向上展开。
+- Chrome 和 WebKit 已使用合成订单验证鼠标、键盘、小屏、横屏和长列表滚动。处理中的退款通过 Refund Query 向原订单站点发送 `/v4/refund/query`，并根据拦截的验签响应更新状态。真实订单与手机实机待验。
+- 网页及静态资源缓存版本 v2.6.2，通过 main 根目录发布到 GitHub Pages。[在线工作台](https://mylys.github.io/checkout-offline-demo/) · [部署记录](https://github.com/mylys/checkout-offline-demo/deployments/github-pages)
+
 ## GitHub Pages v2.6.1 · 2026-12-01
 
 - 支付工作台右上角可选择生产站点，默认 SG，也可切换 FRA、US。当前标签页刷新会恢复选择。三个生产站点均使用 `/v4/payment/prePay`，SDK 会话和脚本跟随站点；沙箱统一使用 `https://sandbox-acquirer-payment.pingpongx.com/v4/payment/prePay`。[官方端点表](https://acquirer-api-docs-v4-en.pingpongx.com/notes/zh/onlinePayment/developer/endpoint/)

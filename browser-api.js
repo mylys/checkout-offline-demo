@@ -1,10 +1,10 @@
-import './checkout-sites.js?v=2.6.1';
-import {sign as signBody, verifySign} from './gateway.js?v=2.6.1';
-import {makeActions, validateRows, identity} from './order-actions.js?v=2.6.1';
-import {createMerchantCache} from './merchant-cache.js?v=2.6.1';
-import {createMerchants} from './merchants.js?v=2.6.1';
-import * as profiles from './profile-config.js?v=2.6.1';
-import {newWorkbook, decode, checkArchive as checkZip, ipVersion} from './workbook.js?v=2.6.1';
+import './checkout-sites.js?v=2.6.2';
+import {sign as signBody, verifySign} from './gateway.js?v=2.6.2';
+import {makeActions, validateRows, identity} from './order-actions.js?v=2.6.2';
+import {createMerchantCache} from './merchant-cache.js?v=2.6.2';
+import {createMerchants} from './merchants.js?v=2.6.2';
+import * as profiles from './profile-config.js?v=2.6.2';
+import {newWorkbook, decode, checkArchive as checkZip, ipVersion} from './workbook.js?v=2.6.2';
 const {currencies:CURRENCIES,rows:DEFAULT_ROWS,compileRows,validateSelection} = globalThis.CheckoutOptions;
 const ENVS = ['production','sandbox'];
 const MAX_UPLOAD = 1024 * 1024;
@@ -221,7 +221,7 @@ async function prepareMemoryWorker() {
   if (!navigator.serviceWorker) return null;
   let registrationTimer;
   try {
-    const url = new URL('./merchant-memory.js?v=2.6.1',import.meta.url);
+    const url = new URL('./merchant-memory.js?v=2.6.2',import.meta.url);
     const load = navigator.serviceWorker.getRegistration(handoffScope).then(current =>
       current?.active?.scriptURL === url.href ? current : navigator.serviceWorker.register(url,{scope:handoffScope}));
     // Merchant imports also work when the worker script is slow or unavailable.
